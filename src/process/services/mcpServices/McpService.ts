@@ -5,6 +5,7 @@
  */
 
 import { execSync } from 'child_process';
+import { existsSync } from 'fs';
 import type { AcpBackend } from '../../../types/acpTypes';
 import type { IMcpServer } from '../../../common/storage';
 import { ClaudeMcpAgent } from './agents/ClaudeMcpAgent';
@@ -67,17 +68,30 @@ export class McpService {
       try {
         const isWindows = process.platform === 'win32';
         const whichCommand = isWindows ? 'where' : 'which';
-        execSync(`${whichCommand} gemini`, { encoding: 'utf-8', stdio: 'pipe', timeout: 1000 });
+        const detectedPath = execSync(`${whichCommand} gemini`, { encoding: 'utf-8', stdio: 'pipe', timeout: 1000 }).trim();
+        const geminiCliPath = detectedPath.split(/\r?\n/)[0] || 'gemini';
 
         // 如果找到了原生 Gemini CLI，添加到检测列表
         allAgentsToCheck.push({
           backend: 'gemini' as AcpBackend,
           name: 'Google Gemini CLI',
-          cliPath: 'gemini',
+          cliPath: geminiCliPath,
         });
         console.log('[McpService] Added native Gemini CLI for MCP detection');
       } catch {
-        // 原生 Gemini CLI 未安装，跳过
+        // 如果 which/where 未找到，在 macOS 上尝试常见 Homebrew 安装路径
+        if (process.platform === 'darwin') {
+          const homebrewPaths = ['/opt/homebrew/bin/gemini', '/usr/local/bin/gemini'];
+          const fallbackPath = homebrewPaths.find((p) => existsSync(p));
+          if (fallbackPath) {
+            allAgentsToCheck.push({
+              backend: 'gemini' as AcpBackend,
+              name: 'Google Gemini CLI',
+              cliPath: fallbackPath,
+            });
+            console.log('[McpService] Added native Gemini CLI for MCP detection (Homebrew path)');
+          }
+        }
       }
     }
 

@@ -46,8 +46,9 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
             await new Promise((resolve) => setTimeout(resolve, 500));
           }
 
-          // 使用 Gemini CLI 命令获取 MCP 配置
-          const { stdout: result } = await execAsync('gemini mcp list', { timeout: this.timeout });
+          // 使用 Gemini CLI 命令获取 MCP 配置（支持自定义 cliPath）
+          const cli = _cliPath ? `"${_cliPath.replace(/"/g, '\\"')}"` : 'gemini';
+          const { stdout: result } = await execAsync(`${cli} mcp list`, { timeout: this.timeout });
 
           // 如果没有配置任何MCP服务器，返回空数组
           if (result.includes('No MCP servers configured') || !result.trim()) {

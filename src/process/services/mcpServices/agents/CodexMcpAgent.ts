@@ -143,7 +143,7 @@ export class CodexMcpAgent extends AbstractMcpAgent {
   /**
    * 安装 MCP 服务器到 Codex CLI
    */
-  installMcpServers(mcpServers: IMcpServer[]): Promise<McpOperationResult> {
+  installMcpServers(mcpServers: IMcpServer[], _cliPath?: string): Promise<McpOperationResult> {
     const installOperation = async () => {
       try {
         for (const server of mcpServers) {
@@ -183,7 +183,7 @@ export class CodexMcpAgent extends AbstractMcpAgent {
   /**
    * 从 Codex CLI 删除 MCP 服务器
    */
-  removeMcpServer(mcpServerName: string): Promise<McpOperationResult> {
+  removeMcpServer(mcpServerName: string, _cliPath?: string): Promise<McpOperationResult> {
     const removeOperation = async () => {
       try {
         // 使用 Codex CLI 命令删除 MCP 服务器

@@ -76,14 +76,14 @@ export interface IMcpProtocol {
    * @param mcpServers 要安装的MCP服务器列表
    * @returns 操作结果
    */
-  installMcpServers(mcpServers: IMcpServer[]): Promise<McpOperationResult>;
+  installMcpServers(mcpServers: IMcpServer[], cliPath?: string): Promise<McpOperationResult>;
 
   /**
    * 从agent删除MCP服务器
    * @param mcpServerName 要删除的MCP服务器名称
    * @returns 操作结果
    */
-  removeMcpServer(mcpServerName: string): Promise<McpOperationResult>;
+  removeMcpServer(mcpServerName: string, cliPath?: string): Promise<McpOperationResult>;
 
   /**
    * 测试MCP服务器连接
@@ -144,9 +144,9 @@ export abstract class AbstractMcpAgent implements IMcpProtocol {
 
   abstract detectMcpServers(cliPath?: string): Promise<IMcpServer[]>;
 
-  abstract installMcpServers(mcpServers: IMcpServer[]): Promise<McpOperationResult>;
+  abstract installMcpServers(mcpServers: IMcpServer[], cliPath?: string): Promise<McpOperationResult>;
 
-  abstract removeMcpServer(mcpServerName: string): Promise<McpOperationResult>;
+  abstract removeMcpServer(mcpServerName: string, cliPath?: string): Promise<McpOperationResult>;
 
   abstract getSupportedTransports(): string[];
 

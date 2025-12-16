@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { existsSync } from 'fs';
 import type { AcpBackend } from '../../../types/acpTypes';
 import type { IMcpServer } from '../../../common/storage';
@@ -68,8 +68,8 @@ export class McpService {
       try {
         const isWindows = process.platform === 'win32';
         const whichCommand = isWindows ? 'where' : 'which';
-        const detectedPath = execSync(`${whichCommand} gemini`, { encoding: 'utf-8', stdio: 'pipe', timeout: 1000 }).trim();
-        const geminiCliPath = detectedPath.split(/\r?\n/)[0] || 'gemini';
+        const detectedPath = execFileSync(whichCommand, ['gemini'], { encoding: 'utf-8', stdio: 'pipe', timeout: 5000 });
+        const geminiCliPath = this.resolveGeminiCliPath(detectedPath);
 
         // 如果找到了原生 Gemini CLI，添加到检测列表
         allAgentsToCheck.push({
@@ -173,7 +173,7 @@ export class McpService {
           };
         }
 
-        const result = await agentInstance.installMcpServers(enabledServers);
+        const result = await agentInstance.installMcpServers(enabledServers, agent.cliPath);
         return {
           agent: agent.name,
           success: result.success,
@@ -218,7 +218,7 @@ export class McpService {
           };
         }
 
-        const result = await agentInstance.removeMcpServer(mcpServerName);
+        const result = await agentInstance.removeMcpServer(mcpServerName, agent.cliPath);
         return {
           agent: `${agent.backend}:${agent.name}`,
           success: result.success,
@@ -236,6 +236,12 @@ export class McpService {
     const results = await Promise.all(promises);
 
     return { success: true, results };
+  }
+
+  private resolveGeminiCliPath(rawPath: string): string {
+    const normalized = rawPath.trim();
+    const firstPath = normalized ? normalized.split(/\r?\n/)[0] : '';
+    return firstPath || 'gemini';
   }
 }
 

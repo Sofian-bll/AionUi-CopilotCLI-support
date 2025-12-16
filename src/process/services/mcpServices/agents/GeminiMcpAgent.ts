@@ -4,13 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import type { McpOperationResult } from '../McpProtocol';
 import { AbstractMcpAgent } from '../McpProtocol';
 import type { IMcpServer } from '../../../../common/storage';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * Google Gemini CLI MCP代理实现
@@ -46,19 +47,20 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
             await new Promise((resolve) => setTimeout(resolve, 500));
           }
 
-          // 使用 Gemini CLI 命令获取 MCP 配置（支持自定义 cliPath）
-          const cli = _cliPath ? `"${_cliPath.replace(/"/g, '\\"')}"` : 'gemini';
-          const { stdout: result } = await execAsync(`${cli} mcp list`, { timeout: this.timeout });
+          // 使用 Gemini CLI 命令获取 MCP 配置（execFile，支持自定义 cliPath，避免 shell 插值）
+          const cli = _cliPath || 'gemini';
+          const { stdout } = await execFileAsync(cli, ['mcp', 'list'], { timeout: this.timeout });
+          const output = stdout ?? '';
 
           // 如果没有配置任何MCP服务器，返回空数组
-          if (result.includes('No MCP servers configured') || !result.trim()) {
+          if (output.includes('No MCP servers configured') || !output.trim()) {
             console.log('[GeminiMcpAgent] No MCP servers configured');
             return [];
           }
 
           // 解析文本输出
           const mcpServers: IMcpServer[] = [];
-          const lines = result.split('\n');
+          const lines = output.split('\n');
 
           for (const line of lines) {
             // 清除 ANSI 颜色代码 (支持多种格式)
@@ -146,7 +148,7 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
           console.log(`[GeminiMcpAgent] Detection complete: found ${mcpServers.length} server(s)`);
 
           // 验证结果：如果输出包含"Configured MCP servers:"但没检测到任何服务器，可能被截断
-          const hasConfigHeader = result.includes('Configured MCP servers:');
+          const hasConfigHeader = output.includes('Configured MCP servers:');
           const hasServerLines = lines.some((line) => line.match(/[✓✗]\s+[^:]+:/));
 
           if (hasConfigHeader && hasServerLines && mcpServers.length === 0) {
@@ -179,24 +181,18 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
   /**
    * 安装 MCP 服务器到 Google Gemini CLI
    */
-  installMcpServers(mcpServers: IMcpServer[]): Promise<McpOperationResult> {
+  installMcpServers(mcpServers: IMcpServer[], cliPath?: string): Promise<McpOperationResult> {
     const installOperation = async () => {
       try {
+        const cli = cliPath || 'gemini';
+
         for (const server of mcpServers) {
           if (server.transport.type === 'stdio') {
             // 使用 Gemini CLI 添加 MCP 服务器
             // 格式: gemini mcp add <name> <command> [args...]
-            const args = server.transport.args?.join(' ') || '';
-            let command = `gemini mcp add "${server.name}" "${server.transport.command}"`;
-            if (args) {
-              command += ` ${args}`;
-            }
-
-            // 添加 scope 参数（user 或 project）
-            command += ' -s user';
-
+            const args = ['mcp', 'add', server.name, server.transport.command, ...(server.transport.args || []), '-s', 'user'];
             try {
-              await execAsync(command, { timeout: 5000 });
+              await execFileAsync(cli, args, { timeout: 5000 });
               console.log(`[GeminiMcpAgent] Added MCP server: ${server.name}`);
             } catch (error) {
               console.warn(`Failed to add MCP ${server.name} to Gemini:`, error);
@@ -204,16 +200,9 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
             }
           } else if (server.transport.type === 'sse' || server.transport.type === 'http') {
             // 处理 SSE/HTTP 传输类型
-            let command = `gemini mcp add "${server.name}" "${server.transport.url}"`;
-
-            // 添加 transport 类型
-            command += ` --transport ${server.transport.type}`;
-
-            // 添加 scope 参数
-            command += ' -s user';
-
+            const args = ['mcp', 'add', server.name, server.transport.url, '--transport', server.transport.type, '-s', 'user'];
             try {
-              await execAsync(command, { timeout: 5000 });
+              await execFileAsync(cli, args, { timeout: 5000 });
               console.log(`[GeminiMcpAgent] Added MCP server: ${server.name}`);
             } catch (error) {
               console.warn(`Failed to add MCP ${server.name} to Gemini:`, error);
@@ -235,19 +224,20 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
   /**
    * 从 Google Gemini CLI 删除 MCP 服务器
    */
-  removeMcpServer(mcpServerName: string): Promise<McpOperationResult> {
+  removeMcpServer(mcpServerName: string, cliPath?: string): Promise<McpOperationResult> {
     const removeOperation = async () => {
       try {
+        const cli = cliPath || 'gemini';
+
         // 使用 Gemini CLI 命令删除 MCP 服务器
         // 首先尝试 user scope
         try {
-          const removeCommand = `gemini mcp remove "${mcpServerName}" -s user`;
-          const result = await execAsync(removeCommand, { timeout: 5000 });
+          const stdout = await this.tryRemoveScope(cli, mcpServerName, 'user');
 
-          if (result.stdout && result.stdout.includes('removed')) {
+          if (stdout.includes('removed')) {
             console.log(`[GeminiMcpAgent] Removed MCP server: ${mcpServerName}`);
             return { success: true };
-          } else if (result.stdout && result.stdout.includes('not found')) {
+          } else if (stdout.includes('not found')) {
             // 尝试 project scope
             throw new Error('Server not found in user scope');
           } else {
@@ -256,10 +246,9 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
         } catch (userError) {
           // 尝试 project scope
           try {
-            const removeCommand = `gemini mcp remove "${mcpServerName}" -s project`;
-            const result = await execAsync(removeCommand, { timeout: 5000 });
+            const stdout = await this.tryRemoveScope(cli, mcpServerName, 'project');
 
-            if (result.stdout && result.stdout.includes('removed')) {
+            if (stdout.includes('removed')) {
               console.log(`[GeminiMcpAgent] Removed MCP server from project: ${mcpServerName}`);
               return { success: true };
             } else {
@@ -281,5 +270,10 @@ export class GeminiMcpAgent extends AbstractMcpAgent {
 
     Object.defineProperty(removeOperation, 'name', { value: 'removeMcpServer' });
     return this.withLock(removeOperation);
+  }
+
+  private async tryRemoveScope(cli: string, mcpServerName: string, scope: 'user' | 'project'): Promise<string> {
+    const result = await execFileAsync(cli, ['mcp', 'remove', mcpServerName, '-s', scope], { timeout: 5000 });
+    return String(result.stdout ?? '');
   }
 }

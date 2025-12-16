@@ -6,14 +6,14 @@
 
 import { describe, expect, it, jest } from '@jest/globals';
 
-// Mock child_process.exec before importing the module under test
-const execMock = jest.fn((cmd: string, options: any, callback: any) => {
-  const cb = typeof options === 'function' ? options : callback;
-  cb?.(null, 'No MCP servers configured\n', '');
+// Mock child_process.execFile before importing the module under test
+const execMock = jest.fn((_cmd: string, _args: string[], _options: { timeout: number }, callback?: (error: Error | null, stdout: string, stderr: string) => void) => {
+  callback?.(null, 'No MCP servers configured\n', '');
 });
 
 jest.mock('child_process', () => ({
-  exec: execMock,
+  exec: jest.fn(),
+  execFile: execMock,
 }));
 
 // Mock electron to avoid needing the native binary during tests
@@ -34,6 +34,6 @@ describe('GeminiMcpAgent', () => {
 
     expect(execMock).toHaveBeenCalled();
     const command = execMock.mock.calls[0][0] as string;
-    expect(command).toContain('/opt/homebrew/bin/gemini');
+    expect(command).toBe('/opt/homebrew/bin/gemini');
   });
 });

@@ -131,7 +131,7 @@ export class ClaudeMcpAgent extends AbstractMcpAgent {
   /**
    * 安装MCP服务器到Claude Code agent
    */
-  installMcpServers(mcpServers: IMcpServer[]): Promise<McpOperationResult> {
+  installMcpServers(mcpServers: IMcpServer[], _cliPath?: string): Promise<McpOperationResult> {
     const installOperation = async () => {
       try {
         for (const server of mcpServers) {
@@ -187,7 +187,7 @@ export class ClaudeMcpAgent extends AbstractMcpAgent {
   /**
    * 从Claude Code agent删除MCP服务器
    */
-  removeMcpServer(mcpServerName: string): Promise<McpOperationResult> {
+  removeMcpServer(mcpServerName: string, _cliPath?: string): Promise<McpOperationResult> {
     const removeOperation = async () => {
       try {
         // 使用Claude CLI命令删除MCP服务器（尝试不同作用域）
